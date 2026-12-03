@@ -1,0 +1,55 @@
+services:
+  mcp-server:
+    build: .
+    command: python -m mcp_server.server
+    environment:
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=8002
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./data:/app/data
+
+  a2a-validator:
+    build: .
+    command: python -m a2a_agents.validation_agent
+    env_file:
+      - .env
+    environment:
+      - A2A_VALIDATOR_HOST=0.0.0.0
+      - A2A_VALIDATOR_PORT=8001
+      - A2A_VALIDATOR_URL=http://a2a-validator:8001
+    ports:
+      - "8001:8001"
+
+  a2a-writer:
+    build: .
+    command: python -m a2a_agents.writer_agent
+    env_file:
+      - .env
+    environment:
+      - A2A_WRITER_HOST=0.0.0.0
+      - A2A_WRITER_PORT=8003
+      - A2A_WRITER_URL=http://a2a-writer:8003
+    ports:
+      - "8003:8003"
+
+  orchestrator:
+    build: .
+    command: python main.py
+    env_file:
+      - .env
+    environment:
+      - ORCHESTRATOR_HOST=0.0.0.0
+      - ORCHESTRATOR_PORT=8000
+      - MCP_URL=http://mcp-server:8002/mcp
+      - A2A_VALIDATOR_URL=http://a2a-validator:8001
+      - A2A_WRITER_URL=http://a2a-writer:8003
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mcp-server
+      - a2a-validator
+      - a2a-writer
+    volumes:
+      - ./data:/app/data

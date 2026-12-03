@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MultiAgentFlow — Live LangGraph + MCP + A2A Observatory</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>MultiAgentFlow</h1>
+        <span class="subtitle">LangGraph + MCP + A2A Document Processing Observatory</span>
+      </div>
+    </div>
+
+    <div class="ecosystem-bar" id="ecosystemBar">
+      <div class="svc-pill" id="svcOrchestrator" title="FastAPI + LangGraph Orchestrator">
+        <span class="dot"></span>
+        <span>Orchestrator :8000</span>
+      </div>
+      <div class="svc-pill clickable" id="svcMcp" title="Click to inspect MCP tools">
+        <span class="dot"></span>
+        <span>MCP Server :8002</span>
+      </div>
+      <div class="svc-pill clickable" id="svcValidator" title="Click to inspect A2A Agent Card">
+        <span class="dot"></span>
+        <span>A2A Validator :8001</span>
+      </div>
+      <div class="svc-pill clickable" id="svcWriter" title="Click to inspect A2A Agent Card">
+        <span class="dot"></span>
+        <span>A2A Writer :8003</span>
+      </div>
+      <div class="llm-badge" id="llmBadge">LLM: checking...</div>
+      <a class="docs-link" href="/docs" target="_blank">Swagger API</a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Column: Input & Controls -->
+    <section class="panel input-panel">
+      <div class="panel-header">
+        <h2>1. Document Input</h2>
+        <span class="tag">Trigger</span>
+      </div>
+
+      <div class="mode-tabs" id="inputModeTabs">
+        <button class="mode-btn active" data-mode="sample">Sample</button>
+        <button class="mode-btn" data-mode="inline">Inline Text</button>
+        <button class="mode-btn" data-mode="upload">Upload File</button>
+      </div>
+
+      <div id="modeSample" class="mode-pane active">
+        <label for="sampleSelect">Choose Sample Document</label>
+        <select id="sampleSelect">
+          <option value="sample_invoice.txt">sample_invoice.txt ($13,770 Invoice)</option>
+          <option value="sample_contract.md">sample_contract.md (SaaS Agreement)</option>
+        </select>
+      </div>
+
+      <div id="modeInline" class="mode-pane">
+        <label for="docTitle">Document Title</label>
+        <input id="docTitle" type="text" placeholder="e.g., Q4 Vendor Invoice" value="Ad-hoc Document" />
+        <label for="docText">Document Content</label>
+        <textarea id="docText" rows="6" placeholder="Paste invoice, contract, or policy text here..."></textarea>
+      </div>
+
+      <div id="modeUpload" class="mode-pane">
+        <label for="fileInput">Upload (.txt, .md, .json, .csv, .pdf)</label>
+        <input id="fileInput" type="file" accept=".txt,.md,.json,.csv,.pdf" />
+      </div>
+
+      <label for="questionInput">Processing Instruction / Question</label>
+      <textarea id="questionInput" rows="3">Analyze this document, extract all key entities and monetary amounts, check compliance thresholds, and generate an executive report.</textarea>
+
+      <div class="row-inline">
+        <div>
+          <label for="maxRetries">Max Validation Retries</label>
+          <select id="maxRetries">
+            <option value="0">0</option>
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+          </select>
+        </div>
+        <div>
+          <label for="threadIdInput">Thread ID (optional)</label>
+          <input id="threadIdInput" type="text" placeholder="auto-generated" />
+        </div>
+      </div>
+
+      <button id="runBtn" class="primary-btn">
+        <span class="btn-icon">&#9654;</span> Run Live Pipeline (SSE)
+      </button>
+
+      <div class="secondary-actions">
+        <button id="refreshHealthBtn" class="ghost-btn">Refresh Services</button>
+        <button id="loadCheckpointBtn" class="ghost-btn" disabled>Inspect Checkpoint</button>
+      </div>
+
+      <div class="kb-section">
+        <div class="kb-header">
+          <span>Knowledge Base (SQLite)</span>
+          <button id="refreshDocsBtn" class="mini-btn">Reload</button>
+        </div>
+        <ul id="kbList" class="kb-list">
+          <li class="muted">Loading documents...</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Center Column: Live LangGraph Execution Visualizer -->
+    <section class="panel pipeline-panel">
+      <div class="panel-header">
+        <h2>2. Live Backend Execution</h2>
+        <span class="thread-pill" id="activeThreadPill">Idle</span>
+      </div>
+
+      <div class="pipeline-track" id="pipelineTrack">
+        <div class="stage-card" data-node="intake">
+          <div class="stage-top">
+            <span class="stage-num">01</span>
+            <div class="stage-title">
+              <strong>Intake &amp; Ingestion</strong>
+              <span class="proto-badges">
+                <span class="badge langgraph">LangGraph</span>
+                <span class="badge local">Local Tool</span>
+                <span class="badge mcp">MCP</span>
+              </span>
+            </div>
+            <span class="stage-status" id="status-intake">Pending</span>
+          </div>
+          <p class="stage-desc">Parses file (`parse_local_file`), classifies doc type, computes metrics, and indexes into SQLite (`ingest_document`).</p>
+          <div class="stage-meta" id="meta-intake"></div>
+        </div>
+
+        <div class="connector"></div>
+
+        <div class="stage-card" data-node="extract_and_rag">
+          <div class="stage-top">
+            <span class="stage-num">02</span>
+            <div class="stage-title">
+              <strong>Entity Extraction &amp; RAG</strong>
+              <span class="proto-badges">
+                <span class="badge mcp">MCP</span>
+                <span class="badge rag">TF-IDF RAG</span>
+              </span>
+            </div>
+            <span class="stage-status" id="status-extract_and_rag">Pending</span>
+          </div>
+          <p class="stage-desc">Extracts dates, emails, amounts &amp; percentages (`extract_structured_entities`) and retrieves policy chunks (`search_knowledge`).</p>
+          <div class="stage-meta" id="meta-extract_and_rag"></div>
+        </div>
+
+        <div class="connector"></div>
+
+        <div class="stage-card" data-node="analyze">
+          <div class="stage-top">
+            <span class="stage-num">03</span>
+            <div class="stage-title">
+              <strong>Analysis Agent</strong>
+              <span class="proto-badges">
+                <span class="badge langgraph">ReAct Agent</span>
+                <span class="badge openai">OpenAI / Mock</span>
+              </span>
+            </div>
+            <span class="stage-status" id="status-analyze">Pending</span>
+          </div>
+          <p class="stage-desc">Synthesizes grounded findings using extracted entities, RAG context, and MCP tools.</p>
+          <div class="stage-meta" id="meta-analyze"></div>
+        </div>
+
+        <div class="connector"></div>
+
+        <div class="stage-card" data-node="a2a_validate">
+          <div class="stage-top">
+            <span class="stage-num">04</span>
+            <div class="stage-title">
+              <strong>Remote Compliance Validation</strong>
+              <span class="proto-badges">
+                <span class="badge a2a">A2A :8001</span>
+                <span class="badge route">Conditional Edge</span>
+              </span>
+            </div>
+            <span class="stage-status" id="status-a2a_validate">Pending</span>
+          </div>
+          <p class="stage-desc">Sends JSON-RPC `message/send` to remote A2A Validator. Loops back to Analysis if validation fails.</p>
+          <div class="stage-meta" id="meta-a2a_validate"></div>
+        </div>
+
+        <div class="connector"></div>
+
+        <div class="stage-card" data-node="a2a_write">
+          <div class="stage-top">
+            <span class="stage-num">05</span>
+            <div class="stage-title">
+              <strong>Remote Report Writer</strong>
+              <span class="proto-badges">
+                <span class="badge a2a">A2A :8003</span>
+              </span>
+            </div>
+            <span class="stage-status" id="status-a2a_write">Pending</span>
+          </div>
+          <p class="stage-desc">Delegates structured Markdown artifact generation to remote A2A Writer Agent.</p>
+          <div class="stage-meta" id="meta-a2a_write"></div>
+        </div>
+
+        <div class="connector"></div>
+
+        <div class="stage-card" data-node="finalize">
+          <div class="stage-top">
+            <span class="stage-num">06</span>
+            <div class="stage-title">
+              <strong>Finalize &amp; Checkpoint</strong>
+              <span class="proto-badges">
+                <span class="badge langgraph">MemorySaver</span>
+                <span class="badge sqlite">Audit DB</span>
+              </span>
+            </div>
+            <span class="stage-status" id="status-finalize">Pending</span>
+          </div>
+          <p class="stage-desc">Records audit trail in SQLite and persists final thread checkpoint.</p>
+          <div class="stage-meta" id="meta-finalize"></div>
+        </div>
+      </div>
+
+      <div class="telemetry-box">
+        <div class="telemetry-header">
+          <span>Live Backend Event Stream</span>
+          <button id="clearLogBtn" class="mini-btn">Clear</button>
+        </div>
+        <div id="telemetryLog" class="telemetry-log">
+          <div class="log-entry muted">Ready. Click "Run Live Pipeline (SSE)" to stream backend steps in real time.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Output & Deep Inspector -->
+    <section class="panel inspector-panel">
+      <div class="panel-header">
+        <h2>3. Live Inspector</h2>
+        <div class="inspector-tabs" id="inspectorTabs">
+          <button class="tab-btn active" data-tab="report">Report</button>
+          <button class="tab-btn" data-tab="entities">Entities &amp; RAG</button>
+          <button class="tab-btn" data-tab="validation">A2A Verdict</button>
+          <button class="tab-btn" data-tab="state">Raw State</button>
+        </div>
+      </div>
+
+      <div id="tab-report" class="tab-pane active">
+        <div class="pane-toolbar">
+          <span class="muted">A2A Writer Artifact (`executive_report.md`)</span>
+          <button id="copyReportBtn" class="mini-btn">Copy Markdown</button>
+        </div>
+        <div id="reportOutput" class="report-view muted">Run the pipeline to view the generated report...</div>
+      </div>
+
+      <div id="tab-entities" class="tab-pane">
+        <h3>Extracted Entities (MCP)</h3>
+        <div id="entitiesGrid" class="entities-grid muted">No entities extracted yet.</div>
+        <h3>Retrieved RAG Chunks (MCP)</h3>
+        <div id="ragChunks" class="rag-list muted">No RAG chunks retrieved yet.</div>
+      </div>
+
+      <div id="tab-validation" class="tab-pane">
+        <h3>A2A Validation Verdict</h3>
+        <pre id="validationOutput" class="code-box">No validation result yet.</pre>
+        <h3>Analysis Output</h3>
+        <pre id="analysisOutput" class="code-box">No analysis generated yet.</pre>
+      </div>
+
+      <div id="tab-state" class="tab-pane">
+        <h3>Full LangGraph State &amp; Audit Trail</h3>
+        <pre id="rawStateOutput" class="code-box">{}</pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal for inspecting A2A Agent Cards & MCP Tools -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Agent Details</h3>
+        <button id="closeModalBtn" class="mini-btn">Close</button>
+      </div>
+      <pre id="modalBody" class="code-box"></pre>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

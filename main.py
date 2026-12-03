@@ -10,13 +10,15 @@ from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from orchestrator.graph import DocumentFlowState, orchestrator
 from src.config import get_settings
 
 settings = get_settings()
+FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
 
 
 @asynccontextmanager
@@ -31,6 +33,17 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+if FRONTEND_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def serve_ui():
+    index_file = FRONTEND_DIR / "index.html"
+    if not index_file.exists():
+        raise HTTPException(status_code=404, detail="Frontend UI not found")
+    return FileResponse(str(index_file))
 
 
 class ProcessDocumentRequest(BaseModel):
@@ -130,6 +143,16 @@ async def process_document(req: ProcessDocumentRequest) -> ProcessDocumentRespon
     )
 
 
+@app.post("/upload")
+async def upload_file_only(file: UploadFile = File(...)) -> dict[str, str]:
+    """Save an uploaded document into data/documents/ and return its file_path for streaming."""
+    safe_name = Path(file.filename or "uploaded.txt").name
+    dest = settings.resolved_documents_dir / safe_name
+    content = await file.read()
+    dest.write_bytes(content)
+    return {"file_path": safe_name, "document_title": safe_name}
+
+
 @app.post("/process/upload", response_model=ProcessDocumentResponse)
 async def upload_and_process(
     file: UploadFile = File(...),
@@ -154,12 +177,26 @@ async def upload_and_process(
 async def stream_process(req: ProcessDocumentRequest) -> StreamingResponse:
     """Stream LangGraph node-by-node updates as Server-Sent Events (SSE)."""
     initial = _to_initial_state(req)
+    thread_id = initial["thread_id"]
 
     async def event_generator():
-        async for update in orchestrator.stream(initial, thread_id=initial["thread_id"]):
-            payload = json.dumps(update, default=str)
-            yield f"data: {payload}\n\n"
-        yield "data: {\"event\": \"done\"}\n\n"
+        yield f"data: {json.dumps({'event': 'started', 'thread_id': thread_id})}\n\n"
+        try:
+            async for update in orchestrator.stream(initial, thread_id=thread_id):
+                for node_name, node_state in update.items():
+                    payload = json.dumps(
+                        {
+                            "event": "node_update",
+                            "thread_id": thread_id,
+                            "node": node_name,
+                            "state": node_state,
+                        },
+                        default=str,
+                    )
+                    yield f"data: {payload}\n\n"
+            yield f"data: {json.dumps({'event': 'done', 'thread_id': thread_id})}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'event': 'error', 'thread_id': thread_id, 'error': str(exc)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

@@ -1,0 +1,14 @@
+INVOICE #INV-2026-0412
+Date: 2026-11-15
+Bill To: Acme Cloud Systems (billing@acmecloud.example.com)
+Vendor: Meridian Data Services (accounts@meridiandata.example.com)
+
+Line Items:
+1. Enterprise Document OCR & Indexing Pipeline: $8,500.00
+2. Compliance Audit & Governance Add-on: $4,250.00
+Subtotal: $12,750.00
+Tax (8%): $1,020.00
+Total Amount Due: $13,770.00
+
+Payment Terms: Net 30 days.
+Notes: Exceeds $10,000 threshold; requires secondary compliance sign-off per policy.

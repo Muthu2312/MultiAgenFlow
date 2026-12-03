@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
+import sys
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+
+_PROJECT_ROOT = str(Path(__file__).resolve().parent)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile

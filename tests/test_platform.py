@@ -201,3 +201,32 @@ async def test_langgraph_orchestrator_end_to_end(tmp_path: Path) -> None:
     saved_state = await orch.get_state("test_thread_1")
     assert saved_state is not None
     assert saved_state["thread_id"] == "test_thread_1"
+
+
+def test_frontend_ui_and_sse_stream() -> None:
+    from main import app as gateway_app
+
+    client = TestClient(gateway_app)
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "MultiAgentFlow" in home.text
+
+    js = client.get("/static/app.js")
+    assert js.status_code == 200
+    assert "handleNodeUpdate" in js.text
+
+    stream_resp = client.post(
+        "/process/stream",
+        json={
+            "document_title": "Stream Test",
+            "document_text": "Invoice #99 Total Amount Due: $500.00 Date: 2026-12-01",
+            "question": "Summarize invoice.",
+        },
+    )
+    assert stream_resp.status_code == 200
+    body = stream_resp.text
+    assert '"event": "started"' in body
+    assert '"node": "intake"' in body
+    assert '"node": "finalize"' in body
+    assert '"event": "done"' in body
+

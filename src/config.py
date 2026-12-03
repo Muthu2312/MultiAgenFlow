@@ -78,7 +78,9 @@ class Settings(BaseSettings):
         if mode == "openai":
             return False
         key = self.openai_api_key.strip()
-        return not key or key.startswith("your_openai")
+        has_key = bool(key) and not key.startswith("your_openai")
+        has_local_base = bool(self.openai_base_url.strip())
+        return not (has_key or has_local_base)
 
 
 @lru_cache(maxsize=1)
